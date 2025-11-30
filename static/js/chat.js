@@ -179,8 +179,8 @@ document.addEventListener('DOMContentLoaded', function() {
                     // 添加系统提示消息
                     addSystemMessage('🎬 请在下方输入框粘贴您想要播放的视频地址...');
                 } else {
-                    // 检查是否是@庄园主命令，设置对话模式
-                    if (message.startsWith('@庄园主')) {
+                    // 检查是否是@AAA鸟嘴批发商命令，设置对话模式
+                    if (message.startsWith('@AAA鸟嘴批发商')) {
                         manorOwnerMode = true;
                         updateInputPlaceholder('与庄园主对话中...');
                     }

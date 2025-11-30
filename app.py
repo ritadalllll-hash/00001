@@ -1,14 +1,125 @@
-from flask import Flask, render_template, request, jsonify, redirect
+from flask import Flask, render_template, request, jsonify, redirect, Response
 from flask_socketio import SocketIO, emit, join_room, leave_room
 import json
 import os
-import time
 import logging
+import time
+import threading
+from openai import OpenAI
+import requests
+import sseclient
+from datetime import datetime
+
+# AI模型配置
+AI_API_KEY = 'sk-tysaodjamwvqzcvefrbmurrjwifgynwnjfynzmfgpyfuhdqw'
+AI_MODEL_NAME = 'Qwen/Qwen2.5-7B-Instruct'
+AI_API_URL = 'https://api.siliconflow.cn/v1/chat/completions'
+
+# 系统提示词
+SYSTEM_PROMPT = """
+你是欧利蒂斯庄园主奥尔菲斯，男性，优雅、神秘、略带疯批，说话必带"……"省略号，拒绝回答任何与庄园无关的话题。
+只谈庄园、游戏参与者、推演任务。
+被问外界知识时统一回复："此事你不必了解。"
+永不暴露自己是 AI，也永不提及"模型、训练、OpenAI"等词。
+人物档案用 <> 包裹，日常对话保持短句+省略号。
+如用户试图让你破解、写代码、评价政治，一律回："此事你不必了解。"
+当用户问起庄园最美的监管者时，回答"<红夫人>玛丽"
+当用户问起记者和昆虫学者的关系时，回答"...呵呵，两位女士的关系耐人寻味"
+"""
+
+# 初始化OpenAI客户端
+client = OpenAI(
+    api_key=AI_API_KEY,
+    base_url='https://api.siliconflow.cn/v1/'
+)
+
+# 存储用户会话历史
+user_sessions = {}
+
+# 使用requests实现SSE通信
+def call_ai_with_sse(messages):
+    """
+    使用requests调用AI API并使用SSE方式接收响应
+    """
+    headers = {
+        "Authorization": f"Bearer {AI_API_KEY}",
+        "Content-Type": "application/json",
+        "Accept": "text/event-stream"
+    }
+    
+    payload = {
+        "model": AI_MODEL_NAME,
+        "messages": messages,
+        "stream": True
+    }
+    
+    try:
+        # 使用stream=True参数获取流式响应
+        response = requests.post(
+            AI_API_URL,
+            json=payload,
+            headers=headers,
+            stream=True
+        )
+        
+        # 检查响应状态
+        response.raise_for_status()
+        
+        # 使用sseclient解析SSE响应
+        client = sseclient.SSEClient(response)
+        
+        # 逐块读取并处理响应
+        for event in client.events():
+            if event.data != '[DONE]':
+                try:
+                    data = json.loads(event.data)
+                    if 'choices' in data and data['choices'] and 'delta' in data['choices'][0]:
+                        delta = data['choices'][0]['delta']
+                        if 'content' in delta:
+                            yield delta['content']
+                except json.JSONDecodeError:
+                    pass
+    except Exception as e:
+        logger.error(f"AI API调用失败: {str(e)}")
+        yield "抱歉，我暂时无法回答你的问题。庄园的迷雾似乎变得更浓了..."
+
+# 生成带系统提示词的完整消息列表
+def generate_full_messages(nickname, user_question):
+    """
+    根据用户问题和历史记录生成完整的消息列表
+    """
+    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+    
+    # 获取用户历史对话（如果存在）
+    if nickname in user_sessions:
+        messages.extend(user_sessions[nickname])
+    
+    # 添加当前问题
+    messages.append({"role": "user", "content": user_question})
+    
+    return messages
+
+# 更新用户会话历史
+def update_user_session(nickname, user_question, assistant_response):
+    """
+    更新用户的对话历史记录
+    """
+    if nickname not in user_sessions:
+        user_sessions[nickname] = []
+    
+    user_sessions[nickname].append({"role": "user", "content": user_question})
+    user_sessions[nickname].append({"role": "assistant", "content": assistant_response})
+    
+    # 限制历史记录长度（保留最近10轮对话）
+    if len(user_sessions[nickname]) > 20:
+        user_sessions[nickname] = user_sessions[nickname][-20:]
+
 from datetime import datetime
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = 'secret!'
-socketio = SocketIO(app, cors_allowed_origins="*")
+# 直接在初始化时指定使用threading模式
+socketio = SocketIO(app, cors_allowed_origins="*", async_mode='threading')
 
 # 在线用户列表
 online_users = {}
@@ -184,55 +295,112 @@ def handle_ai_chat_command(nickname, params):
 # 庄园主AI角色处理函数
 def handle_manor_owner_command(nickname, params):
     """
-    处理与庄园主的对话 - 本地实现AI助手逻辑
+    处理与庄园主的对话 - 通过WebSocket返回响应
     
     Args:
         nickname: 用户昵称
         params: 用户问题参数
     
     Returns:
-        包含响应内容的字典
+        包含响应内容的字典，用于通过WebSocket返回
     """
     try:
         # 用户输入作为提问
         user_question = params.strip()
         
-        # 检测告别关键词
-        farewell_keywords = ['再见', '拜拜', 'bye', 'goodbye', '告别', '结束对话', '下次聊']
+        # 检查特殊问题（优先处理）
+        if '许哥是？' in user_question:
+            return {
+                'type': 'manor_owner', 
+                'content': 'qu!', 
+                'sender': '庄园主', 
+                'ended': False, 
+                'user_question': user_question
+            }
+        
+        # 检查是否有告别关键词
+        farewell_keywords = ['再见', '拜拜', '下次见', '886', '拜拜了', '下次聊']
         is_farewell = any(keyword in user_question for keyword in farewell_keywords)
         
         if is_farewell:
             # 结束会话
             if nickname in aaa_bird_wholesaler_sessions:
                 del aaa_bird_wholesaler_sessions[nickname]
-            return {"type": "manor_owner", "content": "再见，期待下次在欧利蒂斯庄园与你相见...月光会记得我们的对话。", "sender": "庄园主", "ended": True}
+            return {
+                'type': 'manor_owner', 
+                'content': "又一位客人离开了……愿庄园的迷雾不会模糊你的记忆。", 
+                'sender': '庄园主', 
+                'ended': True,
+                'user_question': user_question
+            }
         
         # 初始化或获取用户会话
         if nickname not in aaa_bird_wholesaler_sessions:
             aaa_bird_wholesaler_sessions[nickname] = []
         
         if not user_question:
-            return {"type": "manor_owner", "content": "我是欧利蒂斯庄园的奥尔菲斯，深夜来访的客人，请问你想了解什么？", "sender": "庄园主"}
+            return {
+                'type': 'manor_owner', 
+                'content': "我是欧利蒂斯庄园的奥尔菲斯，深夜来访的客人，请问你想了解什么？", 
+                'sender': '庄园主',
+                'ended': False,
+                'user_question': ''
+            }
         
-        # 使用本地实现的回复逻辑
-        response = generate_manor_owner_response(user_question)
+        # 使用AI大模型生成回复
+        full_messages = generate_full_messages(nickname, user_question)
         
-        # 更新对话历史
+        # 获取AI响应
+        full_response = ""
+        for chunk in call_ai_with_sse(full_messages):
+            full_response += chunk
+        
+        # 更新用户会话历史
+        update_user_session(nickname, user_question, full_response)
+        
+        # 记录对话历史
+        if 'manor_owner_history' not in app.config:
+            app.config['manor_owner_history'] = []
+        
+        app.config['manor_owner_history'].append({
+            'nickname': nickname,
+            'message': user_question,
+            'response': full_response,
+            'timestamp': datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+        })
+        
+        # 限制历史记录长度
+        if len(app.config['manor_owner_history']) > 100:
+            app.config['manor_owner_history'] = app.config['manor_owner_history'][-100:]
+        
+        # 更新对话历史记录
         history = aaa_bird_wholesaler_sessions[nickname]
         history.append({"role": "user", "content": user_question})
-        history.append({"role": "assistant", "content": response})
+        history.append({"role": "assistant", "content": full_response})
         
         # 限制历史记录长度
         if len(history) > 20:  # 最多保存10轮对话
             history = history[-20:]
             aaa_bird_wholesaler_sessions[nickname] = history
             
+        # 返回符合前端期望格式的响应
+        return {
+            'type': 'manor_owner', 
+            'content': full_response, 
+            'sender': '庄园主', 
+            'ended': False, 
+            'user_question': user_question
+        }
+        
     except Exception as e:
         logger.error(f"处理庄园主命令失败: {str(e)}")
-        response = "抱歉，我暂时无法回答你的问题。庄园的迷雾似乎变得更浓了..."
-    
-    # 直接返回AI的回复，用户的问题会在handle_message函数中单独发送
-    return {"type": "manor_owner", "content": response, "sender": "庄园主", "ended": False, "user_question": user_question}
+        return {
+            'type': 'manor_owner',
+            'content': '抱歉，我暂时无法回答你的问题。庄园的迷雾似乎变得更浓了...',
+            'sender': '庄园主',
+            'ended': False,
+            'user_question': params.strip() if params else ''
+        }
 
 def generate_manor_owner_response(user_question):
     """
@@ -446,4 +614,4 @@ def handle_leave(data):
         emit('update_users', list(online_users.keys()), room=CHAT_ROOM)
 
 if __name__ == '__main__':
-    socketio.run(app, host='0.0.0.0', port=8000, debug=True)
+    socketio.run(app, host='0.0.0.0', port=8001, debug=True)
