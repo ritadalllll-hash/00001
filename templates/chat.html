@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hello智能聊天室</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body class="chat-body">
+    <div class="chat-container">
+        <!-- 左侧边栏 -->
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <h2>在线用户</h2>
+                <button id="logout-btn">退出</button>
+            </div>
+            <div class="user-list">
+                <ul id="online-users">
+                    <!-- 在线用户将通过JavaScript动态添加 -->
+                </ul>
+            </div>
+        </div>
+
+        <!-- 主聊天区域 -->
+        <div class="chat-main">
+            <div class="chat-header">
+                <h2>聊天室</h2>
+                <div class="current-user">
+                    您的昵称: <span id="current-nickname"></span>
+                </div>
+            </div>
+            <div class="chat-messages" id="chat-messages">
+                <!-- 聊天消息将通过JavaScript动态添加 -->
+            </div>
+            <div class="chat-input">
+                <button id="emoji-btn" class="emoji-toggle">😊</button>
+                <div id="emoji-picker" class="emoji-picker">
+                    <div class="emoji-grid">
+                        <!-- 常用emoji表情 -->
+                        <button class="emoji-item">😊</button><button class="emoji-item">😂</button><button class="emoji-item">❤️</button><button class="emoji-item">👍</button>
+                        <button class="emoji-item">🎉</button><button class="emoji-item">🥰</button><button class="emoji-item">😍</button><button class="emoji-item">🤔</button>
+                        <button class="emoji-item">😎</button><button class="emoji-item">🥳</button><button class="emoji-item">🤗</button><button class="emoji-item">😘</button>
+                        <button class="emoji-item">🤣</button><button class="emoji-item">😭</button><button class="emoji-item">😱</button><button class="emoji-item">😢</button>
+                        <button class="emoji-item">👋</button><button class="emoji-item">👏</button><button class="emoji-item">🙏</button><button class="emoji-item">🔥</button>
+                    </div>
+                </div>
+                <input type="text" id="message-input" placeholder="输入消息...支持@命令">
+                <button id="send-btn">发送</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <script src="/static/js/chat.js"></script>
+</body>
+</html>

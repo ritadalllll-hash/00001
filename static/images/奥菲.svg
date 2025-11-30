@@ -1,0 +1,37 @@
+<svg width="100" height="100" xmlns="http://www.w3.org/2000/svg">
+  <!-- 背景圆 -->
+  <circle cx="50" cy="50" r="48" fill="#f0e6ff" stroke="#8a2be2" stroke-width="2"/>
+  
+  <!-- 头发 -->
+  <path d="M25,30 C25,20 35,15 50,15 C65,15 75,20 75,30 C80,40 80,55 75,65 C70,70 65,73 60,75 C65,85 55,95 50,95 C45,95 35,85 40,75 C35,73 30,70 25,65 C20,55 20,40 25,30 Z" fill="#5a3921"/>
+  
+  <!-- 脸部 -->
+  <circle cx="50" cy="50" r="25" fill="#ffd7b5"/>
+  
+  <!-- 眼睛 -->
+  <!-- 左眼 -->
+  <circle cx="40" cy="45" r="3" fill="#333"/>
+  <!-- 右眼 -->
+  <circle cx="60" cy="45" r="3" fill="#333"/>
+  <!-- 高光 -->
+  <circle cx="39" cy="44" r="1" fill="white"/>
+  <circle cx="59" cy="44" r="1" fill="white"/>
+  
+  <!-- 眼镜 -->
+  <path d="M35,45 C32,45 30,47 30,50 C30,53 32,55 35,55 L38,55" stroke="#333" stroke-width="1.5" fill="none"/>
+  <path d="M65,45 C68,45 70,47 70,50 C70,53 68,55 65,55 L62,55" stroke="#333" stroke-width="1.5" fill="none"/>
+  <path d="M45,55 C47.76,55 50,52.76 50,50 C50,47.24 47.76,45 45,45" stroke="#333" stroke-width="1.5" fill="none"/>
+  <path d="M55,45 C52.24,45 50,47.24 50,50 C50,52.76 52.24,55 55,55" stroke="#333" stroke-width="1.5" fill="none"/>
+  <path d="M65,45 L68,40 C69,38 70,36 70,34" stroke="#333" stroke-width="1.5" fill="none"/>
+  
+  <!-- 嘴巴 -->
+  <path d="M40,60 Q50,65 60,60" stroke="#333" stroke-width="1" fill="none"/>
+  
+  <!-- 衣领 -->
+  <path d="M40,75 L45,85 L50,75 L55,85 L60,75" fill="white"/>
+  <path d="M45,85 L50,90 L55,85" fill="#006400"/>
+  
+  <!-- 耳朵 -->
+  <path d="M25,45 C22,45 20,47 20,50 C20,53 22,55 25,55" stroke="#ffd7b5" stroke-width="3" fill="none"/>
+  <path d="M75,45 C78,45 80,47 80,50 C80,53 78,55 75,55" stroke="#ffd7b5" stroke-width="3" fill="none"/>
+</svg>

@@ -1,0 +1,16 @@
+{
+    "servers": [
+        {
+            "name": "本地服务器",
+            "address": "http://localhost:8000"
+        },
+        {
+            "name": "局域网服务器1",
+            "address": "http://192.168.1.100:8000"
+        }
+    ],
+    "api_keys": {
+        "kimi": "your_kimi_api_key_here",
+        "note": "请替换为真实的API密钥，或者通过环境变量KIMI_API_KEY设置"
+    }
+}
