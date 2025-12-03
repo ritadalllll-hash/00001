@@ -47,6 +47,37 @@ body {
     color: #4a5568;
 }
 
+/* 服务器选择容器 */
+.server-select-container {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+}
+
+.server-select-container select {
+    flex: 1;
+}
+
+/* 刷新按钮样式 */
+.refresh-btn {
+    padding: 10px 15px;
+    background-color: #4299e1;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: 500;
+    transition: background-color 0.2s;
+}
+
+.refresh-btn:hover {
+    background-color: #3182ce;
+}
+
+.refresh-btn:active {
+    transform: translateY(1px);
+}
+
 .form-group input,
 .form-group select {
     width: 100%;
@@ -90,18 +121,44 @@ body {
 /* 聊天页面样式 */
 .chat-body {
     height: 100vh;
-    overflow: hidden;
+    overflow: auto;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    background-color: #f5f5f5;
 }
 
 .chat-container {
     display: flex;
     height: 100vh;
-    background-color: #f7fafc;
+    background-color: transparent;
+    max-width: 653px;
+    width: 100%;
+    min-width: 500px;
+    margin: 0 auto;
+}
+
+/* 为整个页面添加水平滚动条样式 */
+.chat-body::-webkit-scrollbar {
+    height: 8px;
+}
+
+.chat-body::-webkit-scrollbar-track {
+    background: #f1f1f1;
+}
+
+.chat-body::-webkit-scrollbar-thumb {
+    background: #888;
+    border-radius: 4px;
+}
+
+.chat-body::-webkit-scrollbar-thumb:hover {
+    background: #555;
 }
 
 /* 左侧边栏 */
 .sidebar {
-    width: 280px;
+    width: 140px;
     background: #2d3748;
     color: white;
     display: flex;
@@ -232,10 +289,10 @@ body {
 
 /* 聊天主体样式 */
 .chat-main {
-    flex: 1;
+    width: 373px;
     display: flex;
     flex-direction: column;
-    background-color: #f7f9fc;
+    background-color: rgba(247, 250, 252, 0.9);
     border-radius: 0 8px 8px 0;
     box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
 }
@@ -345,7 +402,7 @@ body {
     border-bottom-left-radius: 18px;
     border-bottom-right-radius: 4px;
 }
-
+/* 系统消息样式 */
 .system-message {
     text-align: center;
     padding: 8px 16px;
@@ -354,6 +411,29 @@ body {
     color: #2b6cb0;
     border-radius: 20px;
     font-size: 14px;
+}
+
+/* 天气背景切换按钮样式 */
+.weather-background-btn {
+    margin-left: 10px;
+    padding: 5px 10px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    background-color: #f5f5f5;
+    cursor: pointer;
+    font-size: 12px;
+    transition: all 0.3s ease;
+}
+
+.weather-background-btn:hover {
+    background-color: #e5e7eb;
+    border-color: #9ca3af;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.weather-background-btn:active {
+    background-color: #d1d5db;
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.1);
 }
 
 /* 聊天输入框样式 */
@@ -367,6 +447,30 @@ body {
     border-radius: 0 0 8px 0;
     box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.05);
     position: relative;
+    min-width: 0;
+    overflow-x: auto;
+}
+
+/* 快捷操作按钮样式 */
+.quick-actions {
+    display: flex;
+    gap: 5px;
+    flex-shrink: 0;
+}
+
+.quick-btn {
+    width: 40px;
+    height: 40px;
+    border: none;
+    background: none;
+    font-size: 20px;
+    cursor: pointer;
+    border-radius: 50%;
+    transition: background-color 0.3s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
 }
 
 #message-input {
@@ -378,7 +482,27 @@ body {
     outline: none;
     transition: all 0.2s;
     background-color: #f5f5f5;
-    margin-right: 10px;
+    min-width: 100px;
+    flex-shrink: 1;
+}
+
+/* 发送按钮样式 */
+#send-btn {
+    background-color: #3498db;
+    color: white;
+    border: none;
+    padding: 12px 24px;
+    border-radius: 24px;
+    font-size: 16px;
+    cursor: pointer;
+    transition: all 0.2s;
+    font-weight: 500;
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+.quick-btn:hover {
+    background-color: #f0f0f0;
 }
 
 /* Emoji选择器样式 */
@@ -490,4 +614,147 @@ body {
 
 ::-webkit-scrollbar-thumb:hover {
     background: #555;
+}
+
+/* 定义旋转动画 */
+@keyframes rotate {
+    from {
+        transform: rotate(0deg);
+    }
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* 音乐播放界面样式 */
+.music-player {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    width: 320px;
+    background: white;
+    border-radius: 15px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+    padding: 20px;
+    z-index: 1000;
+    display: none;
+}
+
+.music-player.show {
+    display: block;
+}
+
+.music-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #f0f0f0;
+}
+
+.music-header h3 {
+    margin: 0;
+    font-size: 18px;
+    color: #333;
+}
+
+.close-btn {
+    background: none;
+    border: none;
+    font-size: 24px;
+    cursor: pointer;
+    color: #999;
+    width: 30px;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    transition: all 0.2s;
+}
+
+.close-btn:hover {
+    background-color: #f0f0f0;
+    color: #333;
+}
+
+.music-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.album-cover {
+    width: 200px;
+    height: 200px;
+    border-radius: 50%; /* 改成圆形 */
+    overflow: hidden;
+    margin-bottom: 20px;
+    box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+}
+
+.album-cover img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* 播放时的旋转效果 */
+.album-cover img.rotating {
+    animation: rotate 10s linear infinite;
+}
+
+.music-info {
+    text-align: center;
+    margin-bottom: 20px;
+    width: 100%;
+}
+
+#current-song {
+    margin: 0 0 5px 0;
+    font-size: 16px;
+    font-weight: 500;
+    color: #333;
+}
+
+#current-artist {
+    margin: 0;
+    font-size: 14px;
+    color: #999;
+}
+
+.music-controls {
+    display: flex;
+    justify-content: center;
+    gap: 15px;
+    width: 100%;
+}
+
+.control-btn {
+    width: 45px;
+    height: 45px;
+    border: none;
+    background: #f0f0f0;
+    border-radius: 50%;
+    font-size: 20px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s;
+}
+
+.control-btn:hover {
+    background: #e0e0e0;
+    transform: scale(1.1);
+}
+
+.control-btn.play {
+    background: #3498db;
+    color: white;
+}
+
+.control-btn.play:hover {
+    background: #2980b9;
 }

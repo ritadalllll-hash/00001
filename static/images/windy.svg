@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600">
+  <!-- 天空背景 -->
+  <rect width="800" height="600" fill="#B0C4DE"/>
+  <!-- 云朵（被风吹动的形状） -->
+  <g fill="#F5F5F5">
+    <ellipse cx="200" cy="300" rx="70" ry="50" transform="rotate(-10 200 300)"/>
+    <ellipse cx="250" cy="280" rx="80" ry="60" transform="rotate(-15 250 280)"/>
+    <ellipse cx="300" cy="300" rx="70" ry="50" transform="rotate(-10 300 300)"/>
+    <ellipse cx="500" cy="250" rx="90" ry="70" transform="rotate(-20 500 250)"/>
+    <ellipse cx="550" cy="230" rx="100" ry="80" transform="rotate(-25 550 230)"/>
+    <ellipse cx="600" cy="250" rx="90" ry="70" transform="rotate(-20 600 250)"/>
+  </g>
+  <!-- 风的箭头 -->
+  <g stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M100 400 Q200 350 300 400 Q400 450 500 400 Q600 350 700 400"/>
+    <path d="M300 400 L280 380 L300 360 L320 380 Z" fill="#FFFFFF"/>
+    <path d="M500 400 L480 380 L500 360 L520 380 Z" fill="#FFFFFF"/>
+    <path d="M700 400 L680 380 L700 360 L720 380 Z" fill="#FFFFFF"/>
+  </g>
+</svg>

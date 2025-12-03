@@ -34,6 +34,13 @@
             </div>
             <div class="chat-input">
                 <button id="emoji-btn" class="emoji-toggle">😊</button>
+                <div class="quick-actions">
+                    <button id="quick-movie" class="quick-btn" data-target="@电影">🎬</button>
+                    <button id="quick-bird" class="quick-btn" data-target="@AAA鸟嘴批发商">🐦</button>
+                    <button id="quick-weather" class="quick-btn" data-target="@天气">☁️</button>
+                    <button id="quick-music" class="quick-btn" data-target="@音乐">🎵</button>
+                    <button id="quick-news" class="quick-btn" data-target="@新闻">📰</button>
+                </div>
                 <div id="emoji-picker" class="emoji-picker">
                     <div class="emoji-grid">
                         <!-- 常用emoji表情 -->
@@ -46,6 +53,28 @@
                 </div>
                 <input type="text" id="message-input" placeholder="输入消息...支持@命令">
                 <button id="send-btn">发送</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 音乐播放界面 -->
+    <div id="music-player" class="music-player">
+        <div class="music-header">
+            <h3>背景音乐</h3>
+            <button id="close-music" class="close-btn">×</button>
+        </div>
+        <div class="music-content">
+            <div class="album-cover">
+                <img src="https://picsum.photos/id/177/300/300" alt="专辑封面">
+            </div>
+            <div class="music-info">
+                <h4 id="current-song">默认背景音乐</h4>
+                <p id="current-artist">未知艺术家</p>
+            </div>
+            <div class="music-controls">
+                <button id="prev-song" class="control-btn">⏮️</button>
+                <button id="play-pause" class="control-btn play">▶️</button>
+                <button id="next-song" class="control-btn">⏭️</button>
             </div>
         </div>
     </div>

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600">
+  <!-- 天空背景 -->
+  <rect width="800" height="600" fill="#A9A9A9"/>
+  <!-- 云朵 -->
+  <g fill="#E0E0E0">
+    <ellipse cx="200" cy="250" rx="80" ry="60"/>
+    <ellipse cx="250" cy="220" rx="90" ry="70"/>
+    <ellipse cx="300" cy="250" rx="80" ry="60"/>
+    <ellipse cx="400" cy="350" rx="100" ry="80"/>
+    <ellipse cx="450" cy="320" rx="110" ry="90"/>
+    <ellipse cx="500" cy="350" rx="100" ry="80"/>
+    <ellipse cx="600" cy="200" rx="70" ry="50"/>
+    <ellipse cx="650" cy="170" rx="80" ry="60"/>
+    <ellipse cx="700" cy="200" rx="70" ry="50"/>
+  </g>
+</svg>

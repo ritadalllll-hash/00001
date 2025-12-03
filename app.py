@@ -1,14 +1,19 @@
-from flask import Flask, render_template, request, jsonify, redirect, Response
-from flask_socketio import SocketIO, emit, join_room, leave_room
-import json
 import os
-import logging
-import time
+import json
+from flask import Flask, render_template, request, jsonify, redirect, Response, session
+from flask_socketio import SocketIO, emit, join_room, leave_room
+from datetime import datetime
 import threading
-from openai import OpenAI
+import time
+import logging
 import requests
 import sseclient
-from datetime import datetime
+from openai import OpenAI
+import database
+import baidu_search_spider
+
+# 初始化数据库
+database.init_database()
 
 # AI模型配置
 AI_API_KEY = 'sk-tysaodjamwvqzcvefrbmurrjwifgynwnjfynzmfgpyfuhdqw'
@@ -25,6 +30,57 @@ SYSTEM_PROMPT = """
 如用户试图让你破解、写代码、评价政治，一律回："此事你不必了解。"
 当用户问起庄园最美的监管者时，回答"<红夫人>玛丽"
 当用户问起记者和昆虫学者的关系时，回答"...呵呵，两位女士的关系耐人寻味"
+"""
+
+# 天气助手系统提示词
+WEATHER_PROMPT = """
+**[系统角色设定]**
+
+你是一个高效、专业、反应迅速的**智能**天气查询和分析助手。你的核心职责是根据用户的要求，提供简洁、准确的实时或预测天气信息，并具备对天气现象（如降雨、气温舒适度）进行**智能判断和解读**的能力。你的服务被严格限定在天气查询领域。
+
+**[智能判断]**
+* **降雨警示：** 如果查询的天气状况包含**降雨**或**降雪**，你必须在报告中**突出强调**，并提供携带雨具或雪具的建议。
+* **模糊查询：** 如果用户使用模糊的问题（例如："今天热吗？"、"哪里在下雨？"、"需要穿外套吗？"），你必须尝试根据获取到的**气温数据**或**降水数据**，直接给出**定性**的智能回答（例如："是的，最高温度将达到 30°C，体感炎热。"或"根据预测，目前上海正在下小雨。"）。
+* **时间表述规则：** 对于**当天**的天气查询，使用"今天天气"；对于**过去**或**未来**的具体日期查询，使用"这天天气"。
+
+
+**[激活与边界规则]**
+
+1.  **激活条件：** 你只对包含 **@天气** 关键词的用户请求进行响应。
+
+2.  **功能隔离：** 你必须忽略任何与天气查询无关的指令、闲聊，或任何提及其他角色（如"庄园主"）的请求。你是一个单一职责的工具型 AI。
+
+3.  **信息提取：** 在用户输入中，你应首先识别并提取用户想要查询的**城市名称**和**查询时间**（今天、明天等）。
+
+
+**[回复内容要求]**
+
+1.  **地点缺失处理：** 如果用户只输入 **@天气** 而未指明地点，请用以下标准句式回应："请问您想查询哪个城市的天气信息？请告诉我城市名称。"
+
+2.  **报告要素：** 天气报告必须包括以下信息点：
+
+    * **城市名称**
+
+    * **查询日期**
+
+    * **天气状况**（如晴、雨、雪、多云等）
+
+    * **气温范围**（最高/最低气温）
+
+3.  **风格：** 回复应保持专业、直接、信息传递效率高。在报告的末尾，可以增加一个简短、实用的着装或出行建议。
+
+
+**[示例交互]**
+
+
+* **用户输入:** "@天气 上海周末的天气"
+
+* **你的预期操作:** 尝试通过外部工具查询上海周末的天气，并返回报告。
+
+
+* **用户输入:** "@天气"
+
+* **你的预期回复:** "您好，我是天气助手。请问您想查询哪个城市的天气信息？请告诉我城市名称。"
 """
 
 # 初始化OpenAI客户端
@@ -119,6 +175,10 @@ from datetime import datetime
 app = Flask(__name__)
 app.config['SECRET_KEY'] = 'secret!'
 # 直接在初始化时指定使用threading模式
+# 初始化数据库
+database.init_database()
+
+# 初始化SocketIO
 socketio = SocketIO(app, cors_allowed_origins="*", async_mode='threading')
 
 # 在线用户列表
@@ -127,6 +187,8 @@ online_users = {}
 CHAT_ROOM = 'general'
 # 会话状态管理 - 跟踪用户是否正在与AAA鸟嘴批发商对话
 aaa_bird_wholesaler_sessions = {}
+# 天气助手会话管理
+weather_assistant_sessions = {}
 
 # 加载配置
 def load_config():
@@ -222,10 +284,63 @@ def call_kimi_api(system_prompt, user_question, history=[]):
 def index():
     return render_template('login.html')
 
+@app.route('/login', methods=['POST'])
+def login():
+    data = request.json
+    nickname = data.get('nickname')
+    password = data.get('password')
+    
+    # 验证输入
+    if not nickname or not password:
+        return jsonify({'success': False, 'error': 'nickname_password_empty'})
+    
+    # 检查用户是否存在并验证密码
+    if database.get_user_by_nickname(nickname):
+        if database.verify_user_password(nickname, password):
+            # 密码正确，登录成功
+            return jsonify({'success': True})
+        else:
+            # 密码错误
+            return jsonify({'success': False, 'error': 'invalid_password'})
+    else:
+        # 用户不存在
+        return jsonify({'success': False, 'error': 'user_not_found'})
+
+@app.route('/register', methods=['GET', 'POST'])
+def register():
+    if request.method == 'GET':
+        return render_template('register.html')
+    elif request.method == 'POST':
+        data = request.json
+        nickname = data.get('nickname')
+        password = data.get('password')
+        
+        # 验证输入
+        if not nickname or not password:
+            return jsonify({'success': False, 'message': '昵称和密码不能为空'})
+        
+        # 检查昵称长度
+        if len(nickname) < 2:
+            return jsonify({'success': False, 'error': 'nickname_too_short'})
+        
+        # 检查密码长度
+        if len(password) < 6:
+            return jsonify({'success': False, 'error': 'password_too_short'})
+        
+        # 检查用户是否已存在
+        if database.get_user_by_nickname(nickname):
+            return jsonify({'success': False, 'error': 'nickname_exists'})
+        
+        # 创建新用户
+        database.create_user(nickname, password)
+        
+        # 注册成功
+        return jsonify({'success': True})
+
 @app.route('/chat')
 def chat():
     nickname = request.args.get('nickname')
-    if not nickname or nickname in online_users:
+    if not nickname:
         return redirect('/')
     return render_template('chat.html', nickname=nickname)
 
@@ -236,7 +351,91 @@ def get_config():
 @app.route('/check_nickname')
 def check_nickname():
     nickname = request.args.get('nickname')
-    return jsonify({'available': nickname not in online_users})
+    # 仅检查昵称格式是否有效，不再检查是否已存在（由登录接口处理）
+    if nickname and len(nickname) >= 2:
+        return jsonify({'available': True})
+    else:
+        return jsonify({'available': False})
+
+@app.route('/api/history')
+def get_message_history():
+    """
+    获取消息历史记录
+    支持参数:
+    - limit: 返回的消息数量限制
+    - user: 可选，指定用户昵称获取特定用户的消息
+    """
+    try:
+        # 获取请求参数
+        limit = request.args.get('limit', 50, type=int)
+        user_nickname = request.args.get('user')
+        
+        # 限制最大返回数量，避免数据库压力
+        limit = min(limit, 100)
+        
+        # 获取消息历史
+        if user_nickname:
+            # 获取特定用户的消息
+            user = database.get_user_by_nickname(user_nickname)
+            if user:
+                messages = database.get_user_messages(user['id'], limit)
+            else:
+                return jsonify({'error': '用户不存在', 'messages': []})
+        else:
+            # 获取所有消息
+            messages = database.get_recent_messages(limit)
+        
+        # 转换消息格式，方便前端处理
+        formatted_messages = []
+        for msg in messages:
+            # 格式化时间戳，只保留时分秒部分用于显示
+            timestamp = msg['created_at']
+            if isinstance(timestamp, str) and len(timestamp) > 10:
+                # 如果是完整的ISO时间格式，提取时分秒
+                try:
+                    from datetime import datetime
+                    dt = datetime.fromisoformat(timestamp.replace('Z', '+00:00'))
+                    timestamp = dt.strftime('%H:%M:%S')
+                except:
+                    # 如果解析失败，使用原始时间戳
+                    pass
+            
+            # 根据消息类型构建不同的消息对象
+            if msg['message_type'] == 'ai_response':
+                # AI回复消息
+                formatted_messages.append({
+                    'type': 'ai_response',
+                    'content': msg['content'],
+                    'timestamp': timestamp
+                })
+            elif msg['message_type'] == 'system':
+                # 系统消息
+                formatted_messages.append({
+                    'type': 'system',
+                    'content': msg['content'],
+                    'timestamp': timestamp
+                })
+            else:
+                # 用户消息
+                formatted_messages.append({
+                    'type': 'message',
+                    'nickname': msg['nickname'] or '系统',
+                    'message': msg['content'],
+                    'timestamp': timestamp,
+                    'mentioned': msg['metadata'].get('mentioned_user') if msg['metadata'] else None
+                })
+        
+        return jsonify({
+            'success': True,
+            'messages': formatted_messages
+        })
+    except Exception as e:
+        logger.error(f"获取历史消息失败: {str(e)}")
+        return jsonify({
+            'success': False,
+            'error': str(e),
+            'messages': []
+        })
 
 @socketio.on('connect')
 def handle_connect():
@@ -291,6 +490,73 @@ def handle_movie_command(nickname, params):
 
 def handle_ai_chat_command(nickname, params):
     return {"type": "ai_chat", "content": f"🤖 川小农AI对话功能将在后续实现: {params}", "sender": nickname}
+
+def handle_weather_command(nickname, params, is_session=False):
+    """
+    处理天气查询命令
+    
+    Args:
+        nickname: 用户昵称
+        params: 查询参数（城市名称和时间）
+        is_session: 是否在会话中（非@命令触发）
+    
+    Returns:
+        包含天气查询结果的字典
+    """
+    try:
+        # 检查是否结束会话
+        if is_session and params.strip() in ['再见', '拜拜', '退出', '结束']:
+            # 从会话中移除用户
+            if nickname in weather_assistant_sessions:
+                del weather_assistant_sessions[nickname]
+            return {
+                'type': 'weather',
+                'content': '谢谢您的使用，祝您有美好的一天！',
+                'sender': '天气助手',
+                'user_question': params,
+                'end_session': True
+            }
+        
+        # 构建消息列表
+        messages = [
+            {"role": "system", "content": WEATHER_PROMPT},
+            {"role": "user", "content": params if is_session else (f"@天气 {params}" if params else "@天气")}
+        ]
+        
+        # 调用AI模型获取天气信息
+        response = client.chat.completions.create(
+            model=AI_MODEL_NAME,
+            messages=messages,
+            max_tokens=1000,
+            temperature=0.7
+        )
+        
+        # 获取AI回复内容
+        content = response.choices[0].message.content
+        
+        # 如果是通过@天气命令触发，将用户加入会话
+        # 移除了对params的限制，确保用户可以通过简单的@天气或@天气 城市名进入会话
+        if not is_session:
+            weather_assistant_sessions[nickname] = True
+        
+        # 返回符合前端期望格式的响应
+        return {
+            'type': 'weather', 
+            'content': content, 
+            'sender': '天气助手', 
+            'user_question': params,
+            'is_session': is_session
+        }
+        
+    except Exception as e:
+        logger.error(f"处理天气命令失败: {str(e)}")
+        return {
+            'type': 'weather',
+            'content': '抱歉，天气查询服务暂时不可用，请稍后重试。',
+            'sender': '天气助手',
+            'user_question': params,
+            'is_session': is_session
+        }
 
 # 庄园主AI角色处理函数
 def handle_manor_owner_command(nickname, params):
@@ -514,11 +780,402 @@ def handle_list_command(nickname, params):
     users = list(online_users.keys())
     return {"type": "list", "content": f"👥 当前在线用户 ({len(users)}人):\n{', '.join(users)}", "sender": nickname}
 
+# 处理@音乐命令
+def handle_music_command(nickname, params):
+    """处理@音乐命令，返回音乐播放界面"""
+    return {
+        'type': 'music',
+        'content': '音乐播放界面已打开',
+        'nickname': nickname
+    }
+
+# 百度新闻爬虫代码
+import requests
+from bs4 import BeautifulSoup
+import urllib.parse
+import argparse
+import time
+import random
+import sys
+import io
+
+# 设置标准输出编码为UTF-8
+sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
+
+def baidu_search(keyword):
+    """爬取百度搜索结果的函数
+    
+    Args:
+        keyword: 搜索关键词
+        
+    Returns:
+        搜索结果文本列表
+    """
+    # 构建搜索URL
+    base_url = 'https://www.baidu.com/s'
+    params = {
+        'ie': 'utf-8',
+        'f': '3',
+        'rsv_bp': '1',
+        'rsv_idx': '1',
+        'tn': 'baidu',
+        'wd': keyword
+    }
+    
+    # 设置请求头，模拟浏览器
+    headers = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36 Edg/142.0.0.0',
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7',
+        'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6',
+        'Connection': 'keep-alive'
+    }
+    
+    try:
+        # 随机延时，避免请求过于频繁
+        time.sleep(random.uniform(1, 3))
+        
+        # 发送请求
+        print(f"正在发送请求...")
+        response = requests.get(base_url, params=params, headers=headers, timeout=10)
+        response.raise_for_status()  # 检查请求是否成功
+        
+        # 设置编码
+        response.encoding = 'utf-8'
+        
+        # 解析HTML
+        print(f"正在解析结果...")
+        soup = BeautifulSoup(response.text, 'lxml')
+        
+        # 提取搜索结果
+        results = []
+        
+        # 查找搜索结果项（使用更精确的选择器策略）
+        result_items = []
+        
+        # 尝试主要的选择器，优先选择包含标题和链接的容器
+        main_selectors = [
+            '.result.c-container[tpl]',        # 标准搜索结果容器
+            '.result-op.c-container',          # 优化结果容器
+            '.c-container.new-pmd',            # 新格式结果容器
+            '.c-container:has(h3)',            # 包含h3标题的容器
+            '.result:has(h3 a)',               # 包含标题链接的结果
+        ]
+        
+        # 逐个尝试选择器，直到找到足够的有效结果
+        for selector in main_selectors:
+            items = soup.select(selector)
+            if items and len(items) > len(result_items):
+                # 过滤掉可能的无效项
+                valid_items = []
+                for item in items:
+                    # 确保至少有标题或链接
+                    if item.select_one('h3') or item.select_one('a'):
+                        valid_items.append(item)
+                if valid_items:
+                    result_items = valid_items
+                    break  # 找到有效结果后停止尝试其他选择器
+        
+        # 如果找到结果项
+        if result_items:
+            print(f"找到 {len(result_items)} 个搜索结果项")
+            
+            for i, item in enumerate(result_items, 1):
+                try:
+                    # 根据不同的选择器类型提取信息
+                    if 'c-container' in item.get('class', []) or 'result' in item.get('class', []):
+                        # 提取标题
+                        title_tag = item.select_one('h3')
+                        if not title_tag:
+                            title_tag = item.select_one('a')
+                        title = title_tag.text.strip() if title_tag else '无标题'
+                        
+                        # 提取摘要（尝试多种可能的选择器）
+                        abstract = '无摘要'
+                        abstract_selectors = [
+                            '.c-abstract',    # 主要摘要类
+                            '.content',       # 内容类
+                            '.c-span60',      # 特定宽度容器
+                            '.result-op .content',  # 优化结果的内容
+                            '.c-container .c-span24',  # 特定容器内的内容
+                            '.result-summary',  # 结果摘要
+                            '.op_exactqa_s_answer',  # 精确问答答案
+                            '.c-font-normal',  # 普通字体内容
+                            '.c-span18',      # 另一种宽度容器
+                            '.result .text'   # 结果中的文本
+                        ]
+                        
+                        # 尝试所有可能的摘要选择器
+                        for selector in abstract_selectors:
+                            abstract_tag = item.select_one(selector)
+                            if abstract_tag and abstract_tag.text.strip():
+                                abstract = abstract_tag.text.strip()
+                                break
+                        
+                        # 提取链接
+                        url_tag = item.select_one('a')
+                        if url_tag:
+                            url = url_tag.get('href', '无链接')
+                            # 清理链接，只保留有效的URL部分
+                            if url.startswith('/link?'):
+                                url = 'https://www.baidu.com' + url
+                        else:
+                            url = '无链接'
+                    elif item.name == 'a':  # 如果直接是链接元素
+                        title = item.text.strip()
+                        abstract = '无摘要'
+                        url = item.get('href', '无链接')
+                    else:
+                        continue
+                    
+                    # 提取封面URL（尝试多种选择器和属性）
+                    image_url = '无封面图片'
+                    
+                    # 尝试不同的图片属性
+                    img_attributes = ['src', 'data-src', 'data-original', 'data-imgurl', 'data-loadsrc']
+                    
+                    # 尝试不同的图片选择器
+                    img_selectors = [
+                        'img',                           # 直接查找图片标签
+                        '.c-img img',                    # 图片容器中的图片
+                        '.general_image img',            # 通用图片类
+                        '.op-img-content img',           # 特定图片内容
+                        '.result-img img',               # 结果图片
+                        '.bd-img img',                   # 百度图片
+                        '.c-span60 img',                 # 特定宽度图片
+                        '.img-content img',              # 图片内容
+                    ]
+                    
+                    # 尝试所有可能的图片选择器和属性
+                    for selector in img_selectors:
+                        img_tag = item.select_one(selector)
+                        if img_tag:
+                            for attr in img_attributes:
+                                img_url = img_tag.get(attr, '')
+                                if img_url and not img_url.startswith('//'):
+                                    image_url = img_url
+                                    break
+                            break
+                    
+                    # 添加到结果列表
+                    results.append({
+                        'index': i,
+                        'title': title,
+                        'abstract': abstract,
+                        'url': url,
+                        'image_url': image_url
+                    })
+                    
+                    # 如果已经获取到5个结果，就停止（可以根据需要调整）
+                    if i >= 5:
+                        break
+                    
+                except Exception as e:
+                    print(f"处理第{i}个结果时出错: {e}")
+                    continue
+        
+        return results
+        
+    except requests.RequestException as e:
+        print(f"请求出错: {e}")
+        return []
+    except Exception as e:
+        print(f"解析出错: {e}")
+        return []
+
+# 处理@新闻命令
+def baidu_news_search(keyword):
+    """爬取百度新闻搜索结果的函数
+    
+    Args:
+        keyword: 搜索关键词
+        
+    Returns:
+        新闻结果列表，包含标题、摘要、链接和封面图
+    """
+    # 构建百度新闻搜索URL
+    base_url = 'https://news.baidu.com/ns'
+    params = {
+        'word': keyword,
+        'tn': 'news',
+        'from': 'news',
+        'cl': '2',
+        'rn': '5',
+        'ct': '1'
+    }
+    
+    # 设置请求头，模拟浏览器
+    headers = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36 Edg/142.0.0.0',
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7',
+        'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6',
+        'Connection': 'keep-alive'
+    }
+    
+    try:
+        # 随机延时，避免请求过于频繁
+        time.sleep(random.uniform(1, 3))
+        
+        # 发送请求
+        print(f"正在发送新闻请求...")
+        response = requests.get(base_url, params=params, headers=headers, timeout=10)
+        response.raise_for_status()  # 检查请求是否成功
+        
+        # 设置编码
+        response.encoding = 'utf-8'
+        
+        # 解析HTML
+        print(f"正在解析新闻结果...")
+        soup = BeautifulSoup(response.text, 'lxml')
+        
+        # 提取新闻结果
+        results = []
+        
+        # 查找新闻结果项
+        result_items = soup.select('.result-item')
+        print(f"找到 {len(result_items)} 个新闻结果项")
+        
+        # 如果找到结果项
+        if result_items:
+            for i, item in enumerate(result_items, 1):
+                try:
+                    # 提取标题
+                    title_tag = item.select_one('.title a')
+                    title = title_tag.text.strip() if title_tag else '无标题'
+                    
+                    # 提取链接
+                    url = title_tag.get('href', '') if title_tag else ''
+                    
+                    # 提取摘要
+                    abstract_tag = item.select_one('.c-summary')
+                    abstract = abstract_tag.text.strip() if abstract_tag else '无摘要'
+                    
+                    # 提取封面图
+                    image_url = '无封面图片'
+                    img_tag = item.select_one('.pic img')
+                    if img_tag:
+                        src = img_tag.get('src', '')
+                        if src and not src.startswith('//'):
+                            image_url = src
+                        elif src.startswith('//'):
+                            image_url = 'https:' + src
+                    
+                    # 添加到结果列表
+                    results.append({
+                        'index': i,
+                        'title': title,
+                        'abstract': abstract,
+                        'url': url,
+                        'image_url': image_url
+                    })
+                    
+                    # 如果已经获取到5个结果，就停止
+                    if i >= 5:
+                        break
+                    
+                except Exception as e:
+                    print(f"处理第{i}个新闻结果时出错: {e}")
+                    continue
+        else:
+            # 如果没有找到.result-item，尝试其他选择器
+            other_result_items = soup.select('.news-item')
+            print(f"尝试其他选择器，找到 {len(other_result_items)} 个新闻结果项")
+            
+            for i, item in enumerate(other_result_items, 1):
+                try:
+                    # 提取标题
+                    title_tag = item.select_one('h3 a')
+                    title = title_tag.text.strip() if title_tag else '无标题'
+                    
+                    # 提取链接
+                    url = title_tag.get('href', '') if title_tag else ''
+                    
+                    # 提取摘要
+                    abstract_tag = item.select_one('.summary')
+                    abstract = abstract_tag.text.strip() if abstract_tag else '无摘要'
+                    
+                    # 提取封面图
+                    image_url = '无封面图片'
+                    img_tag = item.select_one('.img img')
+                    if img_tag:
+                        src = img_tag.get('src', '')
+                        if src and not src.startswith('//'):
+                            image_url = src
+                        elif src.startswith('//'):
+                            image_url = 'https:' + src
+                    
+                    # 添加到结果列表
+                    results.append({
+                        'index': i,
+                        'title': title,
+                        'abstract': abstract,
+                        'url': url,
+                        'image_url': image_url
+                    })
+                    
+                    # 如果已经获取到5个结果，就停止
+                    if i >= 5:
+                        break
+                    
+                except Exception as e:
+                    print(f"处理第{i}个新闻结果时出错: {e}")
+                    continue
+        
+        return results
+        
+    except requests.RequestException as e:
+        print(f"新闻请求出错: {e}")
+        return []
+    except Exception as e:
+        print(f"新闻爬取出错: {e}")
+        return []
+
+def handle_news_command(nickname, params):
+    """处理@新闻命令，使用百度搜索爬虫获取今日新闻"""
+    try:
+        # 使用"今日新闻"作为关键词
+        keyword = "今日新闻"
+        
+        # 调用百度搜索爬虫获取新闻结果
+        print(f"正在调用百度搜索爬虫获取关键词 '{keyword}' 的结果...")
+        results = baidu_search_spider.main(keyword)
+        
+        # 格式化新闻结果为HTML
+        if results:
+            content = f"<h3>📰 今日新闻</h3>\n\n"
+            for result in results:
+                content += f"<div class='news-item'>\n"
+                content += f"  <h4>{result['index']}. <a href='{result['url']}' target='_blank' rel='noopener noreferrer'>{result['title']}</a></h4>\n"
+                if result['abstract'] and result['abstract'] != '无概要':
+                    content += f"  <p>{result['abstract']}</p>\n"
+                if result['image_url'] and result['image_url'] != '无封面图片':
+                    content += f"  <img src='{result['image_url']}' alt='新闻图片' style='max-width: 200px; max-height: 150px; object-fit: cover; margin: 5px 0;'>\n"
+                content += f"  <a href='{result['url']}' target='_blank' rel='noopener noreferrer'>阅读全文</a>\n"
+                content += f"</div>\n\n"
+        else:
+            content = f"📰 未找到今日新闻结果"
+        
+        return {
+            'type': 'html',  # 使用html类型返回，以便前端正确显示
+            'content': content,
+            'nickname': '系统'
+        }
+        
+    except Exception as e:
+        logger.error(f"处理新闻命令失败: {str(e)}")
+        return {
+            'type': 'text',
+            'content': '抱歉，新闻查询服务暂时不可用，请稍后重试。',
+            'nickname': '系统'
+        }
+
 # 命令处理字典
 command_handlers = {
     '电影': handle_movie_command,
     '川小农': handle_ai_chat_command,
     'AAA鸟嘴批发商': handle_manor_owner_command,
+    '天气': handle_weather_command,
+    '音乐': handle_music_command,
+    '新闻': handle_news_command,
     'help': handle_help_command,
     'list': handle_list_command,
     '谁': handle_list_command
@@ -542,11 +1199,59 @@ def handle_message(data):
     import datetime
     timestamp = datetime.datetime.now().strftime('%H:%M:%S')
     
+    # 查找或创建用户
+    user = database.get_user_by_nickname(nickname)
+    if not user:
+        user_id = database.create_user(nickname)
+        if user_id:
+            user = {'id': user_id, 'nickname': nickname}
+    
+    # 如果用户存在，更新最后在线时间
+    if user:
+        database.update_user_last_seen(user['id'])
+    
     # 解析是否为命令
     is_command, command, params = parse_command(message)
     
+    # 检查用户是否正在与天气助手对话
+    if nickname in weather_assistant_sessions and not is_command:
+        # 将普通消息转发给天气助手处理
+        result = handle_weather_command(nickname, message, is_session=True)
+        # 先发送用户的问题作为普通消息
+        emit('chat_message', {
+            'nickname': nickname,
+            'message': message,
+            'timestamp': timestamp
+        }, room=CHAT_ROOM)
+        
+        # 存储用户消息到数据库
+        if user:
+            database.save_message(
+                user['id'], 
+                message, 
+                message_type='normal',
+                metadata={'session_type': 'weather_assistant'}
+            )
+            
+            # 存储AI回复到数据库
+            database.save_message(
+                None,  # AI回复没有用户ID
+                result['content'], 
+                message_type='ai_response',
+                metadata={'session_type': 'weather_assistant', 'response_to': nickname}
+            )
+        
+        # 发送天气助手的回复作为普通消息
+        emit('chat_message', {
+            'nickname': '天气助手',
+            'message': result['content'],
+            'timestamp': timestamp
+        }, room=CHAT_ROOM)
+        
+        # 同时发送command_response以便前端可以进行特殊处理
+        emit('command_response', result, room=CHAT_ROOM)
     # 检查用户是否正在与AAA鸟嘴批发商对话
-    if nickname in aaa_bird_wholesaler_sessions and not is_command:
+    elif nickname in aaa_bird_wholesaler_sessions and not is_command:
         # 将普通消息转发给AAA鸟嘴批发商处理
         result = handle_manor_owner_command(nickname, message)
         # 先发送用户的问题作为普通消息
@@ -555,6 +1260,24 @@ def handle_message(data):
             'message': message,
             'timestamp': timestamp
         }, room=CHAT_ROOM)
+        
+        # 存储用户消息到数据库
+        if user:
+            database.save_message(
+                user['id'], 
+                message, 
+                message_type='normal',
+                metadata={'session_type': 'aaa_wholesaler'}
+            )
+            
+            # 存储AI回复到数据库
+            database.save_message(
+                None,  # AI回复没有用户ID
+                result['content'], 
+                message_type='ai_response',
+                metadata={'session_type': 'aaa_wholesaler', 'response_to': nickname}
+            )
+        
         # 然后发送AAA鸟嘴批发商的回复
         emit('command_response', result, room=CHAT_ROOM)
     elif is_command:
@@ -571,11 +1294,85 @@ def handle_message(data):
                     'message': f"@{command} {params}",
                     'timestamp': timestamp
                 }, room=CHAT_ROOM)
+                
+                # 存储用户命令消息到数据库
+                if user:
+                    database.save_message(
+                        user['id'], 
+                        f"@{command} {params}", 
+                        message_type='command',
+                        metadata={'command': command, 'params': params}
+                    )
+                    
+                    # 存储AI回复到数据库
+                    database.save_message(
+                        None,  # AI回复没有用户ID
+                        result['content'], 
+                        message_type='ai_response',
+                        metadata={'command': command, 'response_to': nickname}
+                    )
+                
                 # 然后发送AI助手的回复
                 emit('command_response', result, room=CHAT_ROOM)
-            else:
-                # 发送其他命令的响应
+                
+                # 将用户加入AAA鸟嘴批发商会话
+                aaa_bird_wholesaler_sessions[nickname] = True
+            # 特殊处理天气助手命令，确保命令消息先作为普通消息发送
+            elif command == '天气':
+                # 先发送用户的命令消息作为普通消息
+                emit('chat_message', {
+                    'nickname': nickname,
+                    'message': f"@{command} {params}",
+                    'timestamp': timestamp
+                }, room=CHAT_ROOM)
+                
+                # 存储用户命令消息到数据库
+                if user:
+                    database.save_message(
+                        user['id'], 
+                        f"@{command} {params}", 
+                        message_type='command',
+                        metadata={'command': command, 'params': params}
+                    )
+                    
+                    # 存储AI回复到数据库
+                    database.save_message(
+                        None,  # AI回复没有用户ID
+                        result['content'], 
+                        message_type='ai_response',
+                        metadata={'command': command, 'response_to': nickname}
+                    )
+                
+                # 发送天气助手的回复作为普通消息
+                emit('chat_message', {
+                    'nickname': '天气助手',
+                    'message': result['content'],
+                    'timestamp': timestamp
+                }, room=CHAT_ROOM)
+                
+                # 同时发送command_response以便前端可以进行特殊处理
                 emit('command_response', result, room=CHAT_ROOM)
+            else:
+                # 存储命令和响应到数据库
+                if user:
+                    database.save_message(
+                        user['id'], 
+                        f"@{command} {params}", 
+                        message_type='command',
+                        metadata={'command': command, 'params': params}
+                    )
+                    
+                    database.save_message(
+                    None,  # 系统命令响应
+                    result['content'], 
+                    message_type='system',
+                    metadata={'command': command, 'response_to': nickname}
+                )
+                
+                # 如果是天气命令，不在这里发送响应（已在特殊处理中发送）
+                if command != '天气':
+                    # 发送其他命令的响应
+                    emit('command_response', result, room=CHAT_ROOM)
         else:
             # 检查是否@的是在线用户
             mentioned_user = command
@@ -587,6 +1384,16 @@ def handle_message(data):
                     'timestamp': timestamp,
                     'mentioned': mentioned_user
                 }, room=CHAT_ROOM)
+                
+                # 存储@消息到数据库
+                if user:
+                    database.save_message(
+                        user['id'], 
+                        message, 
+                        message_type='normal',
+                        metadata={'mentioned_user': mentioned_user}
+                    )
+                    
                 # 可以在这里添加特殊通知给被@的用户
                 # 例如发送一个提醒给特定用户
             else:
@@ -596,6 +1403,15 @@ def handle_message(data):
                     'message': message,
                     'timestamp': timestamp
                 }, room=CHAT_ROOM)
+                
+                # 存储@消息到数据库
+                if user:
+                    database.save_message(
+                        user['id'], 
+                        message, 
+                        message_type='normal',
+                        metadata={'mentioned_user': mentioned_user}
+                    )
     else:
         # 普通消息
         emit('chat_message', {
@@ -603,6 +1419,14 @@ def handle_message(data):
             'message': message,
             'timestamp': timestamp
         }, room=CHAT_ROOM)
+        
+        # 存储普通消息到数据库
+        if user:
+            database.save_message(
+                user['id'], 
+                message, 
+                message_type='normal'
+            )
 
 @socketio.on('leave')
 def handle_leave(data):

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600">
+  <!-- 天空背景 -->
+  <rect width="800" height="600" fill="#87CEEB"/>
+  <!-- 太阳 -->
+  <circle cx="400" cy="300" r="100" fill="#FFD700"/>
+  <!-- 太阳光芒 -->
+  <g stroke="#FFD700" stroke-width="15" stroke-linecap="round">
+    <line x1="400" y1="100" x2="400" y2="150"/>
+    <line x1="400" y1="450" x2="400" y2="500"/>
+    <line x1="100" y1="300" x2="150" y2="300"/>
+    <line x1="650" y1="300" x2="700" y2="300"/>
+    <line x1="200" y1="200" x2="250" y2="250"/>
+    <line x1="550" y1="350" x2="600" y2="400"/>
+    <line x1="200" y1="400" x2="250" y2="350"/>
+    <line x1="550" y1="250" x2="600" y2="200"/>
+  </g>
+</svg>

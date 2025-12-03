@@ -16,12 +16,24 @@
                 <span id="nickname-tip" class="tip"></span>
             </div>
             <div class="form-group">
+                <label for="password">密码</label>
+                <input type="password" id="password" placeholder="请输入您的密码" required>
+                <span id="password-tip" class="tip"></span>
+            </div>
+            <div class="form-group">
                 <label for="server">选择服务器</label>
-                <select id="server" required>
-                    <option value="">加载中...</option>
-                </select>
+                <div class="server-select-container">
+                    <select id="server" required>
+                        <option value="">加载中...</option>
+                    </select>
+                    <button type="button" id="refresh-server-btn" class="refresh-btn">刷新</button>
+                </div>
             </div>
             <button type="submit" id="login-btn">登录</button>
+            <div class="register-link">
+                <span>还没有账号？</span>
+                <a href="/register" id="register-btn">注册</a>
+            </div>
         </form>
     </div>
 

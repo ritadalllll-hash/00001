@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600">
+  <!-- 天空背景 -->
+  <rect width="800" height="600" fill="#D3D3D3"/>
+  <!-- 雾层 -->
+  <g opacity="0.7">
+    <rect x="0" y="0" width="800" height="200" fill="#E0E0E0" opacity="0.8"/>
+    <rect x="0" y="200" width="800" height="200" fill="#E0E0E0" opacity="0.6"/>
+    <rect x="0" y="400" width="800" height="200" fill="#E0E0E0" opacity="0.4"/>
+  </g>
+  <!-- 远处模糊的景物 -->
+  <g opacity="0.5">
+    <!-- 远处的树 -->
+    <rect x="100" y="350" width="10" height="100" fill="#8B4513"/>
+    <ellipse cx="105" cy="330" rx="30" ry="40" fill="#228B22"/>
+    <rect x="700" y="300" width="10" height="150" fill="#8B4513"/>
+    <ellipse cx="705" cy="280" rx="30" ry="40" fill="#228B22"/>
+    <!-- 远处的山 -->
+    <path d="M200 500 L300 300 L400 500 Z" fill="#808080"/>
+    <path d="M450 500 L550 350 L650 500 Z" fill="#808080"/>
+  </g>
+</svg>

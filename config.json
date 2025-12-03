@@ -7,6 +7,10 @@
         {
             "name": "局域网服务器1",
             "address": "http://192.168.1.100:8000"
+        },
+        {
+            "name": "公网(free.idcfengye.com:10298)",
+            "address": "http://free.idcfengye.com:10298"
         }
     ],
     "api_keys": {

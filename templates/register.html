@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hello智能聊天室 - 注册</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body class="login-body">
+    <div class="login-container">
+        <h1 style="font-size: 2.5rem;">绝望的眼杂聊天室</h1>
+        <form id="register-form">
+            <div class="form-group">
+                <label for="nickname">昵称</label>
+                <input type="text" id="nickname" placeholder="请输入您的昵称" required>
+                <span id="nickname-tip" class="tip"></span>
+            </div>
+            <div class="form-group">
+                <label for="password">密码</label>
+                <input type="password" id="password" placeholder="请输入您的密码" required>
+                <span id="password-tip" class="tip"></span>
+            </div>
+            <div class="form-group">
+                <label for="confirm-password">确认密码</label>
+                <input type="password" id="confirm-password" placeholder="请再次输入密码" required>
+                <span id="confirm-password-tip" class="tip"></span>
+            </div>
+            <div class="login-link">
+                <span>已有账号？</span>
+                <a href="/" id="login-btn">返回登录</a>
+            </div>
+            <button type="submit" id="register-btn" style="background-color: #667eea; color: white; padding: 15px; font-size: 18px; font-weight: bold; border-radius: 8px; width: 100%; cursor: pointer; transition: all 0.3s ease; box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);">注册</button>
+        </form>
+    </div>
+
+    <script src="/static/js/register.js"></script>
+</body>
+</html>
